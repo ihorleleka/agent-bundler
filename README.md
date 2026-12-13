@@ -35,6 +35,11 @@ manifest (for example a YAML alias bomb), `apply` refuses without a terminal, ev
 with `--yes`; in a terminal it asks a separate question naming that risk. The repository folders must already
 exist under the root; nothing is cloned.
 
+## Pairs well with
+
+- The [web editor](https://ihorleleka.dev/forge/agent-bundler/) on the portal composes a bundle in your browser, keeps a library of them, and shares one as the link that `apply` takes. Its `wiki-superpowers` sample is a ready bundle.
+- [Local RAG Wiki](https://github.com/ihorleleka/Local-Rag-Wiki) is an APM package a bundle can install in every repository: a small searchable wiki that agents read before they decide and update when contracts change. Bundles and the wiki complement each other: one sets up the agents, the other gives them the project knowledge.
+
 ## Lifecycle steps
 
 An `apm.yml` may declare lifecycle steps that APM runs on its own events:
