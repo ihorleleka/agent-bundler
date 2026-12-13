@@ -112,6 +112,8 @@ const isEntry = () => {
 
 /** How long a finished command waits for a slow version check: long commands never wait, quick ones barely do. */
 const NOTICE_GRACE_MS = 500;
+/** A cached answer comes back within a few milliseconds; anything slower is a network check and waits for the end. */
+const EARLY_NOTICE_MS = 50;
 
 if (isEntry()) {
   const argv = process.argv.slice(2);
@@ -120,8 +122,16 @@ if (isEntry()) {
   const notice = shouldCheck(process.env, { stderrIsTTY: Boolean(process.stderr.isTTY), command: splitApmArgs(argv) ? 'apm' : undefined })
     ? updateNotice(version(), { cacheFile: updateCacheFile(process.env, process.platform, homedir()) }).catch(() => null)
     : Promise.resolve(null);
-  const code = await main(argv, { color });
-  const text = await Promise.race([notice, new Promise<null>((done) => setTimeout(() => done(null), NOTICE_GRACE_MS).unref())]);
+  const wait = (ms: number) => new Promise<null>((done) => setTimeout(() => done(null), ms).unref());
+  // A known answer (the daily cache) is shown before the command starts, where it is seen; a slow fresh check
+  // is shown after the command instead, so nothing waits for the network.
+  let text = await Promise.race([notice, wait(EARLY_NOTICE_MS)]);
   if (text) createOutput(color).warn(text);
+  const early = Boolean(text);
+  const code = await main(argv, { color });
+  if (!early) {
+    text = await Promise.race([notice, wait(NOTICE_GRACE_MS)]);
+    if (text) createOutput(color).warn(text);
+  }
   process.exit(code);
 }
