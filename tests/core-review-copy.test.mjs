@@ -18,3 +18,11 @@ test('custom text', () => {
   const f = reviewBundle(bundle(), { localPath: 'X' }).flags.find((x) => x.kind === 'local-path');
   assert.equal(f.label, 'Local package ./local X');
 });
+
+test('review copy override', () => {
+  const r = parseManifest('name: a\nversion: 1.0.0\nlifecycle:\n  post-install:\n    - command: echo hi\n');
+  assert.deepEqual(r.issues, []);
+  const b = { name: 'b', repos: [{ name: 'r', path: 'r', doc: r.doc }] };
+  assert.equal(reviewBundle(b).flags.find((x) => x.kind === 'lifecycle').label, 'r: post-install runs echo hi (runs once trusted)');
+  assert.ok(reviewBundle(b, { lifecycle: 'X' }).flags.find((x) => x.kind === 'lifecycle').label.endsWith(' (X)'));
+});

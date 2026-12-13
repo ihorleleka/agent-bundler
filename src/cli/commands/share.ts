@@ -10,7 +10,7 @@ import type { Ctx } from '../main.ts';
 import { openUrl } from '../open.ts';
 import { readRepoManifest, readRootBundle } from '../repos.ts';
 
-export const DEFAULT_BASE = 'https://ihorleleka.dev/forge/';
+export const DEFAULT_BASE = 'https://ihorleleka.dev/forge/agent-bundler/';
 
 /** The base as a URL without a fragment, or undefined when it is not http(s). */
 function parseBase(base: string): string | undefined {

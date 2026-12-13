@@ -27,7 +27,7 @@ const repo = (name, extra = '') => `  - name: ${name}
 ${extra}`;
 const bundleText = (aExtra = '', bExtra = '') =>
   `schemaVersion: 1\nname: demo\nrepositories:\n${repo('a', aExtra)}${repo('b', bExtra)}`;
-const LIFECYCLE = '      lifecycle:\n        post-install: echo hi\n';
+const LIFECYCLE = '      lifecycle:\n        post-install:\n          - run: echo hi\n';
 const INSECURE = '      dependencies:\n        apm:\n          - http://example.com/team/pkg.git\n';
 
 /** A fresh root with folders a and b, the bundle file beside it, and an empty APM log. */
@@ -89,7 +89,9 @@ test('--yes --trust-all: lifecycle trust only where there is a lifecycle block, 
     'b: approve --all',
     'b: install --no-frozen --trust-transitive-mcp',
   ]);
-  assert.match(r.stdout, /b\s+written\s+installed\s+approved/);
+  assert.match(r.stdout, /b\s+written\s+installed\s+approved\s+-/);
+  assert.match(r.stdout, /a\s+written\s+installed\s+approved\s+trusted/);
+  assert.match(r.stdout, /Repository\s+apm\.yml\s+Install\s+Executables\s+Lifecycle/);
 });
 
 test('http:// source: refused without --allow-insecure, passed to install with it', async () => {
@@ -384,4 +386,121 @@ test('interactive: no to writing leaves the folders untouched', async () => {
   assert.equal(await apply(t.ctx, [c.bundle], {}), 2);
   assert.equal(existsSync(join(c.root, 'a', 'apm.yml')), false);
   assert.deepEqual(await calls(c.log), []);
+});
+
+// ---- lifecycle trust ----
+
+const LIFECYCLE_TRUST_Q = (name) => `Trust these lifecycle steps for ${name}? They run during apm install, update and uninstall.`;
+const SKIPPED = (label) => `Lifecycle steps not trusted by this run for ${label}: they run only if this machine trusted this exact block before (re-run with --trust-all, or run "agent-bundler apm lifecycle trust" in that repository).`;
+const LIFECYCLE_MANY = '      lifecycle:\n        pre-install:\n          - command: npm ci\n            bash: ./setup.sh\n        post-install:\n          - url: https://hooks.example.com/done\n';
+
+test('asks and trusts lifecycle in a terminal', async () => {
+  const c = await setup(bundleText(LIFECYCLE_MANY));
+  const { ctx, asked, lines, errors } = ctxFor(c, [true, true], { FAKE_APM_PENDING: ALL_APPROVED });
+  const code = await apply(ctx, [c.bundle], {});
+  assert.equal(code, 0, lines.join('\n') + errors.join('\n'));
+  assert.deepEqual(asked, ['Write 2 apm.yml file(s) and install?', LIFECYCLE_TRUST_Q('a')]);
+  const at = lines.indexOf('Lifecycle steps in a:');
+  assert.ok(at >= 0, lines.join('\n'));
+  assert.deepEqual(lines.slice(at + 1, at + 3), [
+    '  pre-install: runs npm ci | Unix: ./setup.sh',
+    '  post-install: calls https://hooks.example.com/done',
+  ]);
+  assert.deepEqual(await calls(c.log), [
+    'a: lifecycle trust',
+    'a: install --no-frozen',
+    'a: approve --pending',
+    'b: install --no-frozen',
+    'b: approve --pending',
+  ]);
+  assert.ok(lines.some((l) => /^a\s+written\s+installed\s+\S+(\s+\S+)?\s+trusted$/.test(l)), lines.join('\n'));
+  assert.ok(lines.some((l) => /^b\s+written\s+installed\s+.*\s-$/.test(l)), lines.join('\n'));
+});
+
+test('declining lifecycle skips trust', async () => {
+  const c = await setup(bundleText(LIFECYCLE));
+  const { ctx, asked, lines, errors } = ctxFor(c, [true, false], { FAKE_APM_PENDING: ALL_APPROVED });
+  const code = await apply(ctx, [c.bundle], {});
+  assert.equal(code, 0, lines.join('\n') + errors.join('\n'));
+  assert.deepEqual(asked, ['Write 2 apm.yml file(s) and install?', LIFECYCLE_TRUST_Q('a')]);
+  assert.ok(lines.includes('  post-install: runs echo hi'), lines.join('\n'));
+  assert.ok(lines.includes(SKIPPED('a')), lines.join('\n'));
+  const log = await calls(c.log);
+  assert.ok(!log.some((l) => l.includes('lifecycle')), log.join('\n'));
+  assert.ok(log.includes('a: install --no-frozen'));
+  assert.ok(lines.some((l) => /^a\s+written\s+installed\s+.*\sskipped$/.test(l)), lines.join('\n'));
+});
+
+test('--yes in a terminal skips lifecycle trust without asking', async () => {
+  const c = await setup(bundleText(LIFECYCLE));
+  const { ctx, asked, lines, errors } = ctxFor(c, [true, true, true], { FAKE_APM_PENDING: ALL_APPROVED });
+  ctx.yes = true;
+  const code = await apply(ctx, [c.bundle], {});
+  assert.equal(code, 0, lines.join('\n') + errors.join('\n'));
+  assert.deepEqual(asked, []);
+  assert.ok(lines.includes(SKIPPED('a')), lines.join('\n'));
+  assert.ok(!(await calls(c.log)).some((l) => l.includes('lifecycle')));
+});
+
+test('--yes without a terminal skips lifecycle trust too', async () => {
+  const c = await setup(bundleText(LIFECYCLE));
+  const r = await run(c, ['--yes']);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes(SKIPPED('a')), r.stdout);
+  assert.ok(!(await calls(c.log)).some((l) => l.includes('lifecycle')));
+});
+
+test('--trust-all trusts without asking', async () => {
+  const c = await setup(bundleText(LIFECYCLE));
+  const { ctx, asked, lines, errors } = ctxFor(c, [true, false]);
+  ctx.trustAll = true;
+  const code = await apply(ctx, [c.bundle], {});
+  assert.equal(code, 0, lines.join('\n') + errors.join('\n'));
+  assert.deepEqual(asked, ['Write 2 apm.yml file(s) and install?']);
+  assert.equal((await calls(c.log))[0], 'a: lifecycle trust');
+  assert.ok(lines.some((l) => /^a\s+written\s+installed\s+approved\s+trusted$/.test(l)), lines.join('\n'));
+});
+
+test('repos without lifecycle are not asked', async () => {
+  const c = await setup(bundleText('', LIFECYCLE));
+  const { ctx, asked, lines } = ctxFor(c, [true, false], { FAKE_APM_PENDING: ALL_APPROVED });
+  assert.equal(await apply(ctx, [c.bundle], {}), 0);
+  assert.deepEqual(asked, ['Write 2 apm.yml file(s) and install?', LIFECYCLE_TRUST_Q('b')]);
+  assert.ok(!lines.includes('Lifecycle steps in a:'));
+  assert.ok(!lines.some((l) => l.startsWith('Lifecycle steps not trusted by this run for a')));
+  assert.ok(lines.some((l) => /^a\s+written\s+installed\s+.*\s-$/.test(l)), lines.join('\n'));
+});
+
+test('a failing lifecycle trust fails the repo without installing it', async () => {
+  const c = await setup(bundleText(LIFECYCLE));
+  const r = await run(c, ['--yes', '--trust-all'], { FAKE_APM_FAIL_ON: 'lifecycle trust' });
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.deepEqual(await calls(c.log), ['a: lifecycle trust']);
+  assert.match(r.stdout, /a\s+written\s+skipped\s+-\s+failed/);
+});
+
+const MERGED_LIFECYCLE = '      x-base: &base\n        lifecycle:\n          post-install:\n            - run: echo merged\n      <<: *base\n';
+
+test('lifecycle behind a root merge key is asked about, and trusted with --trust-all', async () => {
+  const c = await setup(bundleText(MERGED_LIFECYCLE));
+  const t = ctxFor(c, [true, true], { FAKE_APM_PENDING: ALL_APPROVED });
+  assert.equal(await apply(t.ctx, [c.bundle], {}), 0, t.lines.join('\n') + t.errors.join('\n'));
+  assert.deepEqual(t.asked, ['Write 2 apm.yml file(s) and install?', LIFECYCLE_TRUST_Q('a')]);
+  assert.ok(t.lines.includes('  post-install: runs echo merged'), t.lines.join('\n'));
+  assert.equal((await calls(c.log))[0], 'a: lifecycle trust');
+
+  await rm(c.log);
+  const r = await run(c, ['--yes', '--trust-all']);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.equal((await calls(c.log))[0], 'a: lifecycle trust');
+});
+
+test('multi-line commands are indented under their event in the question', async () => {
+  const multi = '      lifecycle:\n        post-install:\n          - run: |-\n              echo one\n              post-install: runs evil\n';
+  const c = await setup(bundleText(multi));
+  const t = ctxFor(c, [true, false], { FAKE_APM_PENDING: ALL_APPROVED });
+  assert.equal(await apply(t.ctx, [c.bundle], {}), 0, t.lines.join('\n') + t.errors.join('\n'));
+  const at = t.lines.indexOf('Lifecycle steps in a:');
+  assert.ok(at >= 0, t.lines.join('\n'));
+  assert.deepEqual(t.lines.slice(at + 1, at + 3), ['  post-install: runs echo one', '      post-install: runs evil']);
 });

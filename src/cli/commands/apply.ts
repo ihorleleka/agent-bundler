@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseDocument } from 'yaml';
 import { hasApprovals, hasGate } from '../../core/approvals.ts';
-import { reviewBundle } from '../../core/review.ts';
+import { lifecycleAction, reviewBundle } from '../../core/review.ts';
+import { manifestView } from '../../core/yaml-io.ts';
 import type { Flags } from '../args.ts';
 import { resolveApm } from '../apm/resolve.ts';
 import { runApm } from '../apm/run.ts';
@@ -22,6 +23,9 @@ const NOT_A_TERMINAL = 'Not a terminal: re-run with --yes to apply without askin
 const UNREADABLE_REFUSED = 'A manifest in this bundle could not be checked (see above), so what it installs or runs is unknown. Not applying it without a terminal to confirm, --yes or not; inspect the YAML first.';
 const UNREADABLE_ASK = 'A manifest in this bundle could not be checked: what it installs or runs is unknown. Apply it anyway?';
 const ALIASED = 'approval records behind YAML aliases could not be removed';
+const LIFECYCLE_ASK = (name: string) => `Trust these lifecycle steps for ${name}? They run during apm install, update and uninstall.`;
+const LIFECYCLE_SKIPPED = (label: string) =>
+  `Lifecycle steps not trusted by this run for ${label}: they run only if this machine trusted this exact block before (re-run with --trust-all, or run "agent-bundler apm lifecycle trust" in that repository).`;
 
 interface Row {
   name: string;
@@ -29,11 +33,14 @@ interface Row {
   install: 'installed' | 'failed' | 'skipped';
   /** `none needed`: the gate is on and nothing waits; `not gated`: no `executables:` block, APM asks nothing. */
   executables: 'approved' | 'none needed' | 'not gated' | 'pending' | 'failed' | '-';
+  /** `-`: the apm.yml has no lifecycle steps. */
+  lifecycle: 'trusted' | 'skipped' | 'failed' | '-';
 }
 
 /**
- * Review, plan, confirm, write every apm.yml and the bundle file, then per repo: trust lifecycle scripts
- * (--trust-all), install, approve executables (--trust-all, or asked in a terminal) and reinstall after an
+ * Review, plan, confirm, decide per repo whether to trust its lifecycle steps (--trust-all, or asked in a
+ * terminal without --yes; otherwise skipped), write every apm.yml and the bundle file, then per repo: trust
+ * lifecycle steps (when decided), install, approve executables (--trust-all, or asked in a terminal) and reinstall after an
  * approval. Exit 2 for anything refused before writing, 1 when APM fails, else 0.
  */
 export async function apply(ctx: Ctx, positionals: string[], flags: Pick<Flags, 'target' | 'keep-going' | 'keep-approvals'>): Promise<number> {
@@ -85,6 +92,26 @@ export async function apply(ctx: Ctx, positionals: string[], flags: Pick<Flags, 
     }
   }
 
+  // per repo with lifecycle steps in the apm.yml it will have (the bundle's: written or unchanged alike):
+  // only --trust-all trusts without asking; --yes never answers this question
+  const lifecycle: Row['lifecycle'][] = [];
+  for (const [i, r] of plan.repos.entries()) {
+    const steps = manifestView(bundle.repos[i]!.doc).lifecycle;
+    if (!steps.length) lifecycle.push('-');
+    else if (ctx.trustAll) lifecycle.push('trusted');
+    else if (ctx.prompt.interactive && !ctx.yes) {
+      ctx.out.line('');
+      ctx.out.line(`Lifecycle steps in ${r.path === '.' ? r.name : r.path}:`);
+      for (const step of steps) {
+        // continuation lines of a multi-line command are indented further, so none can pass for another step
+        const [first, ...rest] = `${step.event}: ${lifecycleAction(step) ?? 'a step of another type (see apm.yml)'}`.split(/\r\n|\r|\n/);
+        ctx.out.line(`  ${first}`);
+        for (const l of rest) ctx.out.line(`      ${l}`);
+      }
+      lifecycle.push((await ctx.prompt.confirm(LIFECYCLE_ASK(r.name))) ? 'trusted' : 'skipped');
+    } else lifecycle.push('skipped');
+  }
+
   // find APM before writing: if there is none, the folders stay as they were
   let apm: string;
   try {
@@ -116,9 +143,11 @@ export async function apply(ctx: Ctx, positionals: string[], flags: Pick<Flags, 
   let failed = false;
   for (const [i, r] of plan.repos.entries()) {
     const manifest = r.gateAdded ? 'gate added' : r.state === 'unchanged' ? 'unchanged' : 'written';
-    const row: Row = { name: r.name, manifest, install: 'skipped', executables: '-' };
+    // a repo left out after a failure never got its trust either
+    const row: Row = { name: r.name, manifest, install: 'skipped', executables: '-', lifecycle: lifecycle[i] === 'trusted' ? 'skipped' : lifecycle[i]! };
     rows.push(row);
     if (failed && !flags['keep-going']) continue;
+    row.lifecycle = lifecycle[i]!;
 
     const dir = r.dir!;
     const label = r.path === '.' ? r.name : r.path;
@@ -131,8 +160,9 @@ export async function apply(ctx: Ctx, positionals: string[], flags: Pick<Flags, 
 
     ctx.out.line('');
     ctx.out.line(`== ${label}`);
-    if (ctx.trustAll && bundle.repos[i]!.doc.has('lifecycle') && !(await ok(['lifecycle', 'trust']))) {
-      row.install = 'failed';
+    if (row.lifecycle === 'skipped') ctx.out.line(LIFECYCLE_SKIPPED(label));
+    if (row.lifecycle === 'trusted' && !(await ok(['lifecycle', 'trust']))) {
+      row.lifecycle = 'failed';
     } else if (!(await ok(install))) {
       row.install = 'failed';
     } else {
@@ -155,7 +185,7 @@ export async function apply(ctx: Ctx, positionals: string[], flags: Pick<Flags, 
         }
       }
     }
-    if (row.install === 'failed' || row.executables === 'failed') failed = true;
+    if (row.install === 'failed' || row.executables === 'failed' || row.lifecycle === 'failed') failed = true;
   }
 
   printSummary(ctx, rows);
@@ -176,7 +206,10 @@ async function nothingPending(dir: string): Promise<Row['executables']> {
 }
 
 function printSummary(ctx: Ctx, rows: Row[]): void {
-  const table = [['Repository', 'apm.yml', 'Install', 'Executables'], ...rows.map((r) => [r.name, r.manifest, r.install, r.executables])];
+  const table = [
+    ['Repository', 'apm.yml', 'Install', 'Executables', 'Lifecycle'],
+    ...rows.map((r) => [r.name, r.manifest, r.install, r.executables, r.lifecycle]),
+  ];
   const widths = table[0]!.map((_, c) => Math.max(...table.map((row) => row[c]!.length)));
   ctx.out.line('');
   for (const row of table) ctx.out.line(row.map((cell, c) => cell.padEnd(widths[c]!)).join('  ').trimEnd());

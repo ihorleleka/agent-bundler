@@ -18,6 +18,16 @@ export type McpEntry =
   | { kind: 'self'; name: string; transport?: Transport; command?: string; args?: string[]; url?: string; env?: Record<string, string>; headers?: Record<string, string> }
   | { kind: 'other' };
 
+export const LIFECYCLE_EVENTS = ['pre-install', 'post-install', 'pre-update', 'post-update', 'pre-uninstall', 'post-uninstall', 'pre-compile'] as const;
+export type LifecycleEvent = (typeof LIFECYCLE_EVENTS)[number];
+
+/** `advanced`: the step has env, headers or allowedEnvVars, which the form leaves to YAML. */
+export type LifecycleStep = { event: string; index: number } & (
+  | { type: 'command'; command?: string; bash?: string; run?: string; cwd?: string; timeoutSec?: number; description?: string; advanced: boolean }
+  | { type: 'http'; url?: string; timeoutSec?: number; description?: string; advanced: boolean }
+  | { type: 'other' }
+);
+
 export interface ManifestView {
   name: string;
   version: string;
@@ -25,6 +35,8 @@ export interface ManifestView {
   targets: string[];
   packages: PackageEntry[];
   mcp: McpEntry[];
+  /** Lifecycle steps in document order (events in key order, steps by index). */
+  lifecycle: LifecycleStep[];
   /** Top-level keys the form does not cover, in document order. */
   extraKeys: string[];
 }

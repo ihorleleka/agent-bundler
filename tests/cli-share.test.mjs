@@ -9,7 +9,7 @@ import { decodeLink } from '../src/core/link.ts';
 import { openUrl } from '../src/cli/open.ts';
 
 const fixture = (f) => readFile(new URL(`./fixtures/apm/${f}`, import.meta.url), 'utf8');
-const BASE = 'https://ihorleleka.dev/forge/';
+const BASE = 'https://ihorleleka.dev/forge/agent-bundler/';
 const HOOKIFY = 'c976f697a0dd0ea98e9836908c6954f490674239';
 
 let dir;
@@ -111,6 +111,22 @@ test('share --pin pins from each repo lock in the link only', async () => {
   ]);
   assert.match(r.stdout + r.stderr, /web: no apm\.lock\.yaml/);
   assert.deepEqual(await mtimes(root), before);
+});
+
+test('share: default base is the product page', async () => {
+  const root = await setup();
+  const r = await runCli(['share', '--root', root]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.ok((await decoded(r.stdout)).url.startsWith('https://ihorleleka.dev/forge/agent-bundler/#b=1.'));
+});
+
+test('share: old base links still decode', async () => {
+  const root = await setup();
+  const r = await runCli(['share', '--root', root]);
+  const { url } = await decoded(r.stdout);
+  const old = `https://ihorleleka.dev/forge/${url.slice(url.indexOf('#'))}`;
+  const c = await runCli(['check', old], { cwd: root });
+  assert.equal(c.code, 0, c.stdout + c.stderr);
 });
 
 test('share --base is honoured; a non-http(s) base is refused', async () => {

@@ -9,6 +9,7 @@ export const FLAG_TITLES: Record<FlagKind, string> = {
   'local-path': 'Local folder',
   unpinned: 'Not pinned',
   'pre-approved': 'Pre-approved',
+  lifecycle: 'Lifecycle step',
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

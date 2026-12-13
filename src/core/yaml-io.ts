@@ -1,10 +1,10 @@
-import { Document, Scalar, isMap, isScalar, isSeq, parseAllDocuments, parseDocument } from 'yaml';
+import { Document, Scalar, isAlias, isMap, isScalar, isSeq, parseAllDocuments, parseDocument } from 'yaml';
 import type { Node, Pair, YAMLMap } from 'yaml';
 import { TRANSPORTS } from './types.ts';
-import type { Bundle, Edit, Issue, ManifestView, McpEntry, PackageEntry, RepoEntry, Transport } from './types.ts';
+import type { Bundle, Edit, Issue, LifecycleStep, ManifestView, McpEntry, PackageEntry, RepoEntry, Transport } from './types.ts';
 
 /** Top-level apm.yml keys the form edits; everything else is YAML-only. */
-const FORM_KEYS = new Set(['name', 'version', 'description', 'targets', 'dependencies']);
+const FORM_KEYS = new Set(['name', 'version', 'description', 'targets', 'dependencies', 'lifecycle']);
 
 export const rangeOf = (node: unknown): [number, number] | undefined => {
   const r = (node as Node | null | undefined)?.range;
@@ -141,10 +141,92 @@ export function depsView(doc: Document, block: 'dependencies' | 'devDependencies
   return out;
 }
 
+const num = (node: unknown): number | undefined =>
+  isScalar(node) && typeof node.value === 'number' ? node.value : undefined;
+
+const MAX_DEPTH = 20;
+
+/** The node an alias points at (or the node itself); undefined when unresolvable. */
+export function resolveNode(node: unknown, doc: Document): unknown {
+  if (!isAlias(node)) return node;
+  try { return node.resolve(doc); } catch { return undefined; }
+}
+
+/**
+ * The effective fields of a mapping as APM's YAML 1.1 loader sees them: `<<`
+ * merge keys (an alias or a list of them) are folded in below the map's own
+ * keys, and alias values are resolved. Never throws; depth-limited.
+ */
+export function fields(map: YAMLMap, doc: Document, memo = new Map<YAMLMap, Map<string, unknown>>(), active = new Set<YAMLMap>()): Map<string, unknown> {
+  const done = memo.get(map);
+  if (done) return done; // shared anchors are expanded once, so fan-out bombs stay linear
+  const out = new Map<string, unknown>();
+  if (active.size > MAX_DEPTH || active.has(map)) return out; // too deep, or a cycle
+  active.add(map);
+  const merges: unknown[] = [];
+  for (const p of map.items) {
+    const k = isScalar(p.key) ? p.key.value : p.key;
+    if (k === '<<') { merges.push(p.value); continue; }
+    if (typeof k === 'string') out.set(k, resolveNode(p.value, doc));
+  }
+  for (const m of merges) {
+    const target = resolveNode(m, doc);
+    const sources = isSeq(target) ? target.items.map((i) => resolveNode(i, doc)) : [target];
+    for (const src of sources) {
+      if (!isMap(src)) continue;
+      for (const [k, v] of fields(src, doc, memo, active)) if (!out.has(k)) out.set(k, v);
+    }
+  }
+  active.delete(map);
+  memo.set(map, out);
+  return out;
+}
+
+/** The type APM gives a step: explicit `type`, else http when `url` is set, else command. */
+export function stepType(f: Map<string, unknown>): string | undefined {
+  if (!f.has('type')) return f.has('url') ? 'http' : 'command';
+  return str(f.get('type'));
+}
+
+function lifecycleStep(event: string, index: number, node: unknown, doc: Document): LifecycleStep {
+  const other: LifecycleStep = { event, index, type: 'other' };
+  const step = resolveNode(node, doc);
+  if (!isMap(step)) return other;
+  const f = fields(step, doc);
+  const type = stepType(f);
+  if (type !== 'command' && type !== 'http') return other;
+  const advanced = ['env', 'headers', 'allowedEnvVars'].some((k) => f.has(k));
+  const timeoutSec = num(f.get('timeoutSec')) ?? num(f.get('timeout'));
+  const description = str(f.get('description'));
+  const common = { event, index, advanced, ...(timeoutSec === undefined ? {} : { timeoutSec }), ...(description === undefined ? {} : { description }) };
+  if (type === 'http') {
+    const url = str(f.get('url'));
+    return { ...common, type, ...(url === undefined ? {} : { url }) };
+  }
+  const out: LifecycleStep = { ...common, type };
+  for (const k of ['command', 'bash', 'run', 'cwd'] as const) {
+    const v = str(f.get(k));
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/** Steps of the `lifecycle:` block (also one reached through a root `<<` merge key); empty or malformed events yield none. */
+function lifecycleView(root: YAMLMap, doc: Document): LifecycleStep[] {
+  const block = fields(root, doc).get('lifecycle');
+  if (!isMap(block)) return [];
+  const out: LifecycleStep[] = [];
+  for (const [event, list] of fields(block, doc)) {
+    if (!isSeq(list)) continue;
+    list.items.forEach((item, i) => out.push(lifecycleStep(event, i, item, doc)));
+  }
+  return out;
+}
+
 /** The form's projection of an apm.yml document. Never throws on odd content. */
 export function manifestView(doc: Document): ManifestView {
   const root = doc.contents;
-  const view: ManifestView = { name: '', version: '', description: '', targets: [], packages: [], mcp: [], extraKeys: [] };
+  const view: ManifestView = { name: '', version: '', description: '', targets: [], packages: [], mcp: [], lifecycle: [], extraKeys: [] };
   if (!isMap(root)) return view;
   view.name = str(root.get('name', true)) ?? '';
   view.version = str(root.get('version', true)) ?? '';
@@ -153,6 +235,7 @@ export function manifestView(doc: Document): ManifestView {
   const deps = depsView(doc, 'dependencies');
   view.packages = deps.packages;
   view.mcp = deps.mcp;
+  view.lifecycle = lifecycleView(root, doc);
   for (const p of root.items) {
     const k = isScalar(p.key) ? String(p.key.value) : String(p.key);
     if (!FORM_KEYS.has(k)) view.extraKeys.push(k);

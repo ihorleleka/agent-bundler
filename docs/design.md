@@ -213,7 +213,7 @@ Commands:
 - **`share [--pin] [--open] [--base <url>]`**: read repo names/paths from
   `.agentbundle.yaml` (or treat the root as one repo with `./apm.yml`), read
   each repo's current `apm.yml`, assemble, encode, and print the link
-  (base `https://ihorleleka.dev/forge/`). Warns above 8,000 characters. `--pin`
+  (base `https://ihorleleka.dev/forge/agent-bundler/`). Warns above 8,000 characters. `--pin`
   rewrites each git package's ref to the version recorded in that repo's
   `apm.lock.yaml` (prefer the tag, else the commit) in the shared copy only;
   files on disk are not changed. `--open` opens the link in the default
@@ -346,6 +346,18 @@ Fixtures: `tests/fixtures/apm/plain.apm.yml` (before approving),
   `~/.apm/scripts-trust.json` (`{ version: 1, projects: { <absolute apm.yml
   path>: <sha256 of the lifecycle block> } }`), per machine. There is
   nothing to strip from a link for it.
+
+**Lifecycle steps** (`lifecycle:` with the events `pre-install`,
+`post-install`, `pre-update`, `post-update`, `pre-uninstall`,
+`post-uninstall`, `pre-compile`; steps of type `command` or `http`, `run` an
+alias for `command`/`bash`, `timeout` for `timeoutSec`) are validated by the
+core and flagged in the review. Since trust is per machine and APM runs no
+step without it, `apply` decides per repository before the first install:
+`--trust-all` trusts without asking; in a terminal without `--yes` it prints
+the steps and asks (default No); otherwise (`--yes`, CI) it skips them with a
+note, and the summary's `Lifecycle` column records `trusted`, `skipped`,
+`failed` or `-`. This replaces the earlier rule that only `--trust-all` ran
+`apm lifecycle trust`.
 
 **Lock fields used by `pinFromLock`** (`apm.lock.yaml`, `lockfile_version: '4'`):
 `dependencies[]` entries with `repo_url` (`owner/repo`), `host` (default

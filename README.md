@@ -3,7 +3,7 @@
 Agent Bundler applies, checks, updates and shares [APM](https://github.com/microsoft/apm)
 agent bundles: one `.agentbundle.yaml` file, or one link, that sets up the agent
 dependencies of several repositories. The link comes from the web editor at
-<https://ihorleleka.dev/forge/> or from `agent-bundler share`.
+<https://ihorleleka.dev/forge/agent-bundler/> or from `agent-bundler share`.
 
 It writes each repository's `apm.yml`, then runs APM to install it. If APM is not
 installed, the tool downloads the pinned release (0.39.4), verifies its SHA-256 and
@@ -15,7 +15,7 @@ Run it from the folder that holds your repositories. Quote the link: `#` starts 
 comment in bash and zsh, and an unquoted link loses its bundle.
 
 ```sh
-npx @ihorleleka/agent-bundler@latest apply "https://ihorleleka.dev/forge/#b=1...."
+npx @ihorleleka/agent-bundler@latest apply "https://ihorleleka.dev/forge/agent-bundler/#b=1...."
 ```
 
 If quoting is awkward, pass the link on standard input (with or without the
@@ -34,6 +34,33 @@ terminal, such as CI, it refuses unless you pass `--yes`.
 manifest (for example a YAML alias bomb), `apply` refuses without a terminal, even
 with `--yes`; in a terminal it asks a separate question naming that risk. The repository folders must already
 exist under the root; nothing is cloned.
+
+## Lifecycle steps
+
+An `apm.yml` may declare lifecycle steps that APM runs on its own events:
+`pre-install`, `post-install`, `pre-update`, `post-update`, `pre-uninstall`,
+`post-uninstall` and `pre-compile`. A step is a `command` (`command:`, with an
+optional Unix variant `bash:`; `run:` is an alias for both) or an `http` call
+(`url:`, which must be `https://` and carry no user name or password). Without
+`type:`, a step with `url:` is `http`, any other a `command`. `timeoutSec:`
+(alias `timeout:`) must be a positive number. A malformed step is a validation
+error, so `apply` refuses the bundle.
+
+APM runs a repository's steps only after `apm lifecycle trust` there. Before the
+first install, `apply` decides that per repository with steps:
+
+- In a terminal, without `--yes`, it prints them (`post-install: runs <command>`,
+  `post-install: calls <url>`) and asks `Trust these lifecycle steps for <name>?`
+  (default No).
+- With `--trust-all` it trusts them without asking.
+- Otherwise (`--yes`, or no terminal) this run does not trust them: the
+  repository is installed anyway, and a line says so. APM still runs the steps if
+  this machine trusted this exact block before; to trust them, re-run with
+  `--trust-all` or run `agent-bundler apm lifecycle trust` in that repository.
+  `--yes` never answers this question.
+
+The summary's `Lifecycle` column says `trusted`, `skipped` (not trusted by this run), `failed` (the trust
+failed, so the repository was not installed) or `-` (no steps).
 
 ## Commands
 
@@ -57,15 +84,15 @@ Exit codes: `0` ok, `1` runtime or APM failure (or `status` found drift), `2` re
 | Flag | Meaning |
 | --- | --- |
 | `--root <dir>` | Folder the repositories live under (default: current folder) |
-| `-y`, `--yes` | Do not ask for confirmation |
-| `--trust-all` | Trust lifecycle scripts, transitive MCP servers and executables |
+| `-y`, `--yes` | Do not ask for confirmation (lifecycle steps are skipped unless `--trust-all`) |
+| `--trust-all` | Trust lifecycle steps, transitive MCP servers and executables without asking |
 | `--allow-insecure` | Allow plain `http://` sources |
 | `--apm <path>` | Use this APM binary |
 | `--target <name>` | Target to install for (repeatable) |
 | `--keep-going` | Continue after a repository fails |
 | `--pin` | `share`: use the versions recorded in `apm.lock.yaml` |
 | `--open` | `share`: open the link in the default browser |
-| `--base <url>` | `share`: base URL of the link (default `https://ihorleleka.dev/forge/`) |
+| `--base <url>` | `share`: base URL of the link (default `https://ihorleleka.dev/forge/agent-bundler/`; links to the older `https://ihorleleka.dev/forge/#b=…` still open) |
 | `--keep-approvals` | `apply`: keep the bundle's approval records; `share`: keep them in the link |
 | `--no-color` | Plain output |
 
@@ -86,13 +113,13 @@ In GitHub Actions:
 
 `--yes` only skips the question. Without a terminal and without `--yes`, `apply`
 refuses with exit code 2. Neither `--yes` nor a `CI` variable implies `--trust-all` or
-`--allow-insecure`.
+`--allow-insecure`, so in CI lifecycle steps are skipped unless you pass `--trust-all`.
 
 ## Security
 
 - A bundle or link is untrusted text. It is printed and validated, never executed by
   this tool, and the review is always printed, also in CI logs.
-- `--trust-all` approves lifecycle scripts, transitive MCP servers and executables
+- `--trust-all` trusts lifecycle steps and approves transitive MCP servers and executables
   declared by the bundle. Use it only for bundles you trust.
 - Executables need an approval in each repository. Without `--trust-all`, every
   `apm.yml` that `apply` writes has APM's approval gate on (`executables: {}` is added

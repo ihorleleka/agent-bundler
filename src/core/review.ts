@@ -1,11 +1,11 @@
 import { parseDocument } from 'yaml';
 import { hasApprovalRecords } from './approvals.ts';
-import type { Bundle } from './types.ts';
+import { LIFECYCLE_EVENTS, type Bundle } from './types.ts';
 import { depsView, manifestView } from './yaml-io.ts';
 import type { PackageEntry } from './types.ts';
 import { validateBundle } from './validate.ts';
 
-export type FlagKind = 'unreadable' | 'runs-command' | 'possible-secret' | 'insecure-source' | 'local-path' | 'unpinned' | 'pre-approved';
+export type FlagKind = 'unreadable' | 'runs-command' | 'possible-secret' | 'insecure-source' | 'local-path' | 'unpinned' | 'pre-approved' | 'lifecycle';
 export interface Flag { repo: number; kind: FlagKind; label: string }
 /** One package as the review lists it: shorthand as written, git with its ref (if any), or a local path. */
 export type PackageItem =
@@ -20,7 +20,7 @@ export type PackageItem =
 export interface RepoItems { name: string; path: string; packages: PackageItem[]; mcp: string[]; devPackages: PackageItem[]; devMcp: string[] }
 export interface Review { repos: number; targets: string[]; packages: number; mcp: number; flags: Flag[]; errors: number; items: RepoItems[] }
 
-export interface ReviewText { unreadable: string; dev: string; credentials: string; localPath: string; preApproved: string }
+export interface ReviewText { unreadable: string; dev: string; credentials: string; localPath: string; preApproved: string; lifecycle: string }
 /** The English wording of the review flags; override any part through reviewBundle's second argument. */
 export const REVIEW_TEXT: ReviewText = {
   dev: '(dev)',
@@ -28,6 +28,7 @@ export const REVIEW_TEXT: ReviewText = {
   credentials: 'has a user name or password written into its URL',
   localPath: 'is a folder, not part of this bundle',
   preApproved: 'arrives with executables already approved; approvals should be your own decision',
+  lifecycle: 'runs once trusted',
 };
 
 const BLOCKS = ['dependencies', 'devDependencies'] as const;
@@ -92,6 +93,30 @@ const listAt = (root: unknown, block: string, key: string): unknown[] => {
   return Array.isArray(list) ? list : [];
 };
 
+/** Every distinct command variant a step carries, so APM's Unix variant cannot hide behind `command`. */
+const runsLabel = (step: LifecycleStepFields): string => {
+  const base = step.command ?? step.bash ?? step.run;
+  let out = `runs ${show(base)}`;
+  if (step.bash !== undefined && step.bash !== base) out += ` | Unix: ${show(step.bash)}`;
+  if (step.run !== undefined && step.run !== base && step.run !== step.bash) out += ` | run: ${show(step.run)}`;
+  return out;
+};
+
+/** The fields of a lifecycle step that say what it does, raw (from YAML) or from `manifestView`. */
+export interface LifecycleStepFields { type?: unknown; url?: unknown; command?: unknown; bash?: unknown; run?: unknown }
+
+/**
+ * What a lifecycle step does, as the review words it: `runs <cmd>` with every distinct command variant
+ * (`| Unix: …`, `| run: …`), or `calls <url>` with any user part of the URL hidden; undefined for another type.
+ * An absent `type` is http when `url` is set, else command.
+ */
+export function lifecycleAction(step: LifecycleStepFields): string | undefined {
+  const type = step.type === undefined ? (step.url !== undefined ? 'http' : 'command') : step.type;
+  if (type === 'http') return `calls ${typeof step.url === 'string' ? redact(step.url) : show(step.url)}`;
+  if (type === 'command') return runsLabel(step);
+  return undefined;
+}
+
 export function reviewBundle(b: Bundle, text: Partial<ReviewText> = {}): Review {
   const flags: Flag[] = [];
   const targets = new Set<string>();
@@ -118,6 +143,26 @@ export function reviewBundle(b: Bundle, text: Partial<ReviewText> = {}): Review 
     }
     if (hasApprovalRecords(root)) {
       add('pre-approved', `${repo.name}'s apm.yml ${copy.preApproved}`);
+    }
+    const lifecycle = isObj(root) ? root.lifecycle : undefined;
+    for (const event of LIFECYCLE_EVENTS) {
+      const steps = isObj(lifecycle) ? lifecycle[event] : undefined;
+      if (!Array.isArray(steps)) continue;
+      for (const step of steps) {
+        if (!isObj(step)) continue;
+        const type = step.type === undefined ? (step.url !== undefined ? 'http' : 'command') : step.type;
+        const what = lifecycleAction(step);
+        if (what) add('lifecycle', `${repo.name}: ${event} ${what} (${copy.lifecycle})`);
+        if (type !== 'http' && type !== 'command') continue;
+        for (const [field, label] of [['env', 'env'], ['headers', 'header']] as const) {
+          const bag = step[field];
+          if (bag === undefined || bag === null) continue;
+          const entries: [string, unknown][] = isObj(bag) ? Object.entries(bag) : [[field, bag]];
+          for (const [k, val] of entries) {
+            if (isLiteral(val)) add('possible-secret', `${repo.name}: ${event} step ${label} ${k} looks like a literal secret, not a \${VAR} reference`);
+          }
+        }
+      }
     }
     for (const block of BLOCKS) {
       const dev = block === 'devDependencies' ? ` ${copy.dev}` : '';

@@ -67,8 +67,8 @@ A source is a share link (quote it), a .agentbundle.yaml, an apm.yml, or - for s
 
 Options:
   --root <dir>        Folder the bundle's repositories live under (default: current folder)
-  -y, --yes           Do not ask for confirmation
-  --trust-all         Trust lifecycle scripts, transitive MCP servers and executables
+  -y, --yes           Do not ask for confirmation (lifecycle steps are skipped unless --trust-all)
+  --trust-all         Trust lifecycle steps, transitive MCP servers and executables without asking
                       (keeps the bundle's approvals; adds no approval gate)
   --allow-insecure    Allow plain http:// sources
   --apm <path>        Use this APM binary

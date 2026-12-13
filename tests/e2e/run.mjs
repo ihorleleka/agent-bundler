@@ -80,7 +80,7 @@ try {
 
   const share = await ab(['share']);
   expect(share.code === 0, 'share exits 0', share.stdout + share.stderr);
-  expect(share.stdout.split(/\r?\n/).some((l) => l.startsWith('https://ihorleleka.dev/forge/#b=1.')), 'share prints a link', share.stdout + share.stderr);
+  expect(share.stdout.split(/\r?\n/).some((l) => l.startsWith('https://ihorleleka.dev/forge/agent-bundler/#b=1.')), 'share prints a link', share.stdout + share.stderr);
 } finally {
   await rm(tmp, { recursive: true, force: true }).catch(() => {});
 }

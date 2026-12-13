@@ -1,9 +1,9 @@
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Document, Node, YAMLMap } from 'yaml';
 import { isSafeRepoPath } from './paths.ts';
-import { TARGETS, TRANSPORTS } from './types.ts';
+import { LIFECYCLE_EVENTS, TARGETS, TRANSPORTS } from './types.ts';
 import type { Bundle, Issue } from './types.ts';
-import { depShapes, rangeOf } from './yaml-io.ts';
+import { depShapes, fields, rangeOf, resolveNode, stepType } from './yaml-io.ts';
 
 type Path = (string | number)[];
 
@@ -120,6 +120,70 @@ function checkDeps(c: Collector, root: YAMLMap, key: 'dependencies' | 'devDepend
   }
 }
 
+const isNull = (node: unknown) => node == null || (isScalar(node) && node.value == null);
+
+function checkStep(c: Collector, item: unknown, path: Path, doc: Document) {
+  const step = resolveNode(item, doc);
+  if (!isMap(step)) { c.add('lifecycle step must be a mapping', item, path); return; }
+  const f = fields(step, doc);
+  const type = stepType(f);
+  if (type !== 'command' && type !== 'http') {
+    c.add("step type must be 'command' or 'http'", f.get('type') ?? item, [...path, 'type']);
+  } else if (type === 'command') {
+    const keys = ['command', 'bash', 'run'].filter((k) => f.has(k));
+    if (keys.length === 0) c.add('command step needs command (or run)', item, path, true);
+    for (const k of keys) {
+      const v = f.get(k);
+      if (!nonEmpty(v)) c.add(`${k} must be a non-empty string`, v ?? item, [...path, k]);
+    }
+  } else {
+    const url = f.get('url');
+    if (!f.has('url')) c.add('http step needs a url', item, path, true);
+    else if (!isStr(url) || !/^https:\/\//i.test(url.value)) c.add('url must start with https://', url ?? item, [...path, 'url']);
+    else if (/^https:\/\/[^/?#]*@/i.test(url.value)) c.add('url must not carry credentials (user:password@)', url, [...path, 'url']);
+  }
+  for (const k of ['timeoutSec', 'timeout']) {
+    if (!f.has(k)) continue;
+    const v = f.get(k);
+    if (!(isScalar(v) && typeof v.value === 'number' && v.value > 0 && Number.isFinite(v.value))) {
+      c.add(`${k} must be a positive number of seconds`, v ?? item, [...path, k]);
+    }
+  }
+  checkStringMap(c, f.get('env'), [...path, 'env'], 'env');
+  checkStringMap(c, f.get('headers'), [...path, 'headers'], 'headers');
+  if (f.has('allowedEnvVars')) {
+    const allowed = f.get('allowedEnvVars');
+    if (!(isSeq(allowed) && allowed.items.every(isStr))) {
+      c.add('allowedEnvVars must be a list of variable names', allowed ?? item, [...path, 'allowedEnvVars']);
+    }
+  }
+}
+
+function checkLifecycle(c: Collector, root: YAMLMap, doc: Document) {
+  // merge-aware, like APM's YAML 1.1 loader: a root `<<: *base` can carry the block
+  const block = fields(root, doc).get('lifecycle');
+  const raw = root.get('lifecycle', true) ?? block;
+  if (raw === undefined || isNull(raw)) return;
+  if (!isMap(block)) { c.add('lifecycle must be a mapping of event to a list of steps', raw, ['lifecycle']); return; }
+  const keyNodes = new Map<string, unknown>();
+  for (const p of block.items) {
+    const k = isScalar(p.key) ? p.key.value : undefined;
+    if (k === '<<') continue;
+    if (typeof k !== 'string') { c.add('lifecycle event names must be strings', p.key ?? p.value ?? block, ['lifecycle']); continue; }
+    keyNodes.set(k, p.key);
+  }
+  for (const [event, list] of fields(block, doc)) {
+    const keyNode = keyNodes.get(event) ?? list ?? raw;
+    if (!(LIFECYCLE_EVENTS as readonly string[]).includes(event)) {
+      c.add(`unknown lifecycle event '${event}' (known: ${LIFECYCLE_EVENTS.join(', ')})`, keyNode, ['lifecycle', event]);
+      continue;
+    }
+    if (isNull(list)) continue;
+    if (!isSeq(list)) { c.add(`lifecycle.${event} must be a list of steps`, list, ['lifecycle', event]); continue; }
+    list.items.forEach((step, i) => checkStep(c, step, ['lifecycle', event, i], doc));
+  }
+}
+
 /**
  * Our rules for one apm.yml; every issue carries a `range` for lint markers.
  * Validates a re-parse of `doc.toString()`, so ranges always index into the
@@ -156,6 +220,7 @@ export function validateManifest(doc: Document): Issue[] {
   checkTargets(c, root);
   checkDeps(c, root, 'dependencies');
   checkDeps(c, root, 'devDependencies');
+  checkLifecycle(c, root, current);
   return c.issues;
 }
 

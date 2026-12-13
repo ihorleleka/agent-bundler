@@ -1,6 +1,6 @@
 {
   "name": "@ihorleleka/agent-bundler",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Apply, check, update and share APM agent bundles.",
   "type": "module",
   "license": "MIT",
