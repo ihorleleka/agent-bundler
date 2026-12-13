@@ -9,7 +9,12 @@ permissions:
   contents: read
 
 jobs:
+  # the full CI matrix (tests, Node 20, packed-tarball e2e) must pass before anything is published
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -29,12 +34,6 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version $v" >&2
             exit 1
           fi
-      - run: npm test
-      - name: End-to-end on the packed tarball
-        run: |
-          npm pack
-          node tests/e2e/run.mjs ihorleleka-agent-bundler-*.tgz
-          rm -f ihorleleka-agent-bundler-*.tgz
       # a prerelease (a version with "-", e.g. 1.2.0-rc.1) goes to the "next" dist-tag, never to "latest"
       - name: Publish
         shell: bash
