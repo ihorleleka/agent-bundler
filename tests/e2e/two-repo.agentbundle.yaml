@@ -1,0 +1,27 @@
+schemaVersion: 1
+name: e2e
+repositories:
+  - name: a
+    path: a
+    apm:
+      name: a
+      version: 1.0.0
+      targets: [claude]
+      dependencies:
+        apm:
+          - microsoft/apm-sample-package#v1.0.1
+        mcp:
+          - name: local-tool
+            registry: false
+            transport: stdio
+            command: node
+            args: [-e, "0"]
+  - name: b
+    path: b
+    apm:
+      name: b
+      version: 1.0.0
+      targets: [claude]
+      dependencies:
+        apm:
+          - microsoft/apm-sample-package#v1.0.1

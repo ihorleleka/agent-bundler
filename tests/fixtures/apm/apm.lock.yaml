@@ -1,0 +1,170 @@
+lockfile_version: '4'
+apm_version: 0.39.4
+manifest_targets: []
+dependencies:
+- repo_url: anthropics/claude-plugins-official
+  name: hookify
+  host: github.com
+  resolved_commit: c976f697a0dd0ea98e9836908c6954f490674239
+  version: 0.1.1
+  virtual_path: plugins/hookify
+  is_virtual: true
+  package_type: marketplace_plugin
+  content_hash: sha256:5868f3d4b70cab9022fecd7f680ddf11a13b23fa2528f33705202324b5e7079b
+  carried_licenses:
+  - path: .apm/skills/writing-rules/LICENSE
+    source: plugins/hookify/LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+  - path: skills/writing-rules/LICENSE
+    source: plugins/hookify/LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+  native_plugin:
+    name: hookify
+    root: .agents/plugins/hookify
+    fingerprint: sha256:c91e3b8ed989427557490b6b3de94d4211f1ea95f68eec21c94fd5ae08435215
+    marketplace:
+      name: apm-p-7ccdbc7a
+      path: ./.agents/plugins
+  native_declared:
+  - claude
+- repo_url: microsoft/apm-sample-package
+  name: apm-sample-package
+  host: github.com
+  resolved_commit: 45e69a68a7111bbab36a0457915d41b4b93f9acf
+  resolved_ref: v1.0.1
+  version: 1.0.1
+  package_type: apm_package
+  deployed_files:
+  - .claude/agents/design-reviewer.md
+  - .claude/commands/accessibility-audit.md
+  - .claude/commands/design-review.md
+  - .claude/rules/design-standards.md
+  - .claude/skills/style-checker
+  - .claude/skills/style-checker/LICENSE
+  - .claude/skills/style-checker/SKILL.md
+  deployed_file_hashes:
+    .claude/agents/design-reviewer.md: sha256:616988766ebc7d42cc6f599a17d1ad3ab8164e139fad82e111af5441fe3986cb
+    .claude/commands/accessibility-audit.md: sha256:6d5c7d5d0038683e5658f4a90cdee61b2fc3a27b3023fc63ed6649d1ea6b6b92
+    .claude/commands/design-review.md: sha256:ed0741675cb37dd3fe77fbd199800582f745b4ee84e34ce6a92b8eb0bd6d7b81
+    .claude/rules/design-standards.md: sha256:5756b425ca79c83912e67102b32d623192bef7349ee7696275312b92c283a05e
+    .claude/skills/style-checker/LICENSE: sha256:2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
+    .claude/skills/style-checker/SKILL.md: sha256:1142700284d253c15e561434362ae6203db08e41ef07e7082386df3651738829
+  content_hash: sha256:af9230a1298701a83f168f3b04d838c1841a7301841bb53bde00de54075b5369
+  carried_licenses:
+  - path: .apm/skills/style-checker/LICENSE
+    source: LICENSE
+    hash: sha256:2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
+- repo_url: github/awesome-copilot
+  name: review-and-refactor
+  host: github.com
+  resolved_commit: 1683f50e94c9fd489191f73d7c8f7e2bd871bd0c
+  resolved_ref: 1683f50e94c9fd489191f73d7c8f7e2bd871bd0c
+  version: unknown
+  virtual_path: skills/review-and-refactor
+  is_virtual: true
+  depth: 2
+  resolved_by: microsoft/apm-sample-package
+  package_type: claude_skill
+  deployed_files:
+  - .claude/skills/review-and-refactor
+  - .claude/skills/review-and-refactor/LICENSE
+  - .claude/skills/review-and-refactor/SKILL.md
+  deployed_file_hashes:
+    .claude/skills/review-and-refactor/LICENSE: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+    .claude/skills/review-and-refactor/SKILL.md: sha256:95b48ed4b137777ddc87b77cb0873ed7f485141a517825e71af1a984cf5a6cd6
+  content_hash: sha256:7bc21b86c2164465a18912a267bf6893e2c72604b3cebfe9c14d61c580a49073
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+deployments:
+- kind: project-relative
+  target: claude
+  value: .claude/agents/design-reviewer.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm-sample-package
+  active_owner: microsoft/apm-sample-package
+  content_hash: sha256:616988766ebc7d42cc6f599a17d1ad3ab8164e139fad82e111af5441fe3986cb
+- kind: project-relative
+  target: claude
+  value: .claude/commands/accessibility-audit.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm-sample-package
+  active_owner: microsoft/apm-sample-package
+  content_hash: sha256:6d5c7d5d0038683e5658f4a90cdee61b2fc3a27b3023fc63ed6649d1ea6b6b92
+- kind: project-relative
+  target: claude
+  value: .claude/commands/design-review.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm-sample-package
+  active_owner: microsoft/apm-sample-package
+  content_hash: sha256:ed0741675cb37dd3fe77fbd199800582f745b4ee84e34ce6a92b8eb0bd6d7b81
+- kind: project-relative
+  target: claude
+  value: .claude/rules/design-standards.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm-sample-package
+  active_owner: microsoft/apm-sample-package
+  content_hash: sha256:5756b425ca79c83912e67102b32d623192bef7349ee7696275312b92c283a05e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/review-and-refactor
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/review-and-refactor
+  active_owner: github/awesome-copilot/skills/review-and-refactor
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/review-and-refactor/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/review-and-refactor
+  active_owner: github/awesome-copilot/skills/review-and-refactor
+  content_hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+- kind: project-relative
+  target: claude
+  value: .claude/skills/review-and-refactor/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/review-and-refactor
+  active_owner: github/awesome-copilot/skills/review-and-refactor
+  content_hash: sha256:95b48ed4b137777ddc87b77cb0873ed7f485141a517825e71af1a984cf5a6cd6
+- kind: project-relative
+  target: claude
+  value: .claude/skills/style-checker
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm-sample-package
+  active_owner: microsoft/apm-sample-package
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/style-checker/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm-sample-package
+  active_owner: microsoft/apm-sample-package
+  content_hash: sha256:2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/style-checker/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm-sample-package
+  active_owner: microsoft/apm-sample-package
+  content_hash: sha256:1142700284d253c15e561434362ae6203db08e41ef07e7082386df3651738829

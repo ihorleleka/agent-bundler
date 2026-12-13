@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  node20:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          # the oldest Node in "engines": deflate-raw compression streams landed in 20.12.0
+          node-version: '20.12'
+      - run: npm ci
+      - run: npm run build
+      - run: node dist/cli/main.js --version
+      - run: node dist/cli/main.js check tests/e2e/two-repo.agentbundle.yaml
+      - name: share, then check the link it made (deflate-raw both ways)
+        shell: bash
+        run: |
+          root=$(mktemp -d)
+          mkdir "$root/a"
+          printf 'name: a\nversion: 1.0.0\ntargets: [claude]\n' > "$root/a/apm.yml"
+          printf 'schemaVersion: 1\nname: n20\nrepositories:\n  - name: a\n    path: a\n    apm:\n      name: a\n' > "$root/.agentbundle.yaml"
+          node dist/cli/main.js share --root "$root" | tee "$root/share.txt"
+          link=$(grep -E '^https?://' "$root/share.txt")
+          test -n "$link"
+          node dist/cli/main.js check "$link"
+
+  e2e:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Pack
+        shell: bash
+        run: |
+          npm pack
+          ls ihorleleka-agent-bundler-*.tgz
+      - name: End-to-end on the packed tarball
+        shell: bash
+        run: node tests/e2e/run.mjs ihorleleka-agent-bundler-*.tgz

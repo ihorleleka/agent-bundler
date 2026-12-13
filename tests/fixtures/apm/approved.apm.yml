@@ -1,0 +1,23 @@
+name: p2
+version: 1.0.0
+description: APM project for p2
+author: Ihor Leleka
+dependencies:
+  apm:
+    - microsoft/apm-sample-package#v1.0.1
+    - anthropics/claude-plugins-official/plugins/hookify
+  mcp: []
+includes: auto
+scripts: {}
+lifecycle:
+  post-install:
+    - type: command
+      description: 'Example: set up local build deps'
+      command: 'echo ''apm lifecycle: edit this entry'''
+      timeoutSec: 30
+executables:
+  allow:
+    anthropics/claude-plugins-official/plugins/hookify:
+      hooks:
+        hooks/hooks.json: sha256:a1110dd1e10b254f92e2a3c3e0338ad969ded4fa3abbea33062d0d9e76771467
+      plugin: sha256:c91e3b8ed989427557490b6b3de94d4211f1ea95f68eec21c94fd5ae08435215
