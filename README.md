@@ -7,7 +7,37 @@ dependencies of several repositories. The link comes from the web editor at
 
 It writes each repository's `apm.yml`, then runs APM to install it. If APM is not
 installed, the tool downloads the pinned release (0.39.4), verifies its SHA-256 and
-keeps it in a cache folder. Nothing is installed globally.
+keeps it in a cache folder. APM itself is never installed globally.
+
+## Install
+
+Nothing needs installing: `npx @ihorleleka/agent-bundler@latest <command>` runs the latest
+release every time. To have the command on your PATH instead, install it globally:
+
+```sh
+npm install -g @ihorleleka/agent-bundler
+agent-bundler --help
+```
+
+npm links an `agent-bundler` command into its global bin folder, so it runs by name, with
+no `npx`. If the shell cannot find it, add the folder printed by `npm prefix -g` (and its
+`bin` subfolder on macOS and Linux) to your PATH. Update with the same install command, or
+`npm update -g @ihorleleka/agent-bundler`. Every example below also works as
+`agent-bundler <command>` once it is installed.
+
+An installed copy tells you when a newer release exists: after a command finishes, a
+terminal shows a line like the one below, with the update command ready to copy.
+
+```text
+agent-bundler 0.2.0 is out of date; 0.3.0 is available. To update, run:
+  npm install -g @ihorleleka/agent-bundler@latest
+```
+
+It asks the npm registry (`registry.npmjs.org`) for the latest version at most once a day,
+alongside the command, and sends nothing but the request itself. It stays silent under
+`npx`, in CI, when stderr is not a terminal, for `agent-bundler apm`, and when the
+registry cannot be reached. To switch it off, set `NO_UPDATE_NOTIFIER=1` or
+`AGENT_BUNDLER_NO_UPDATE_CHECK=1`.
 
 ## Use
 

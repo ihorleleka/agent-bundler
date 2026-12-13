@@ -1,8 +1,8 @@
-// End-to-end: runs the packed tarball through npx on a PATH without APM, so APM is
-// downloaded for real. Usage: node tests/e2e/run.mjs <agent-bundler-*.tgz>
+// End-to-end: installs the packed tarball globally and runs it by name, then runs it through npx
+// on a PATH without APM, so APM is downloaded for real. Usage: node tests/e2e/run.mjs <agent-bundler-*.tgz>
 // Not a *.test.* file on purpose: `npm test` must not run it.
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, copyFile, rm, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, copyFile, readFile, rm, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
@@ -16,6 +16,7 @@ if (!tgz || !existsSync(tgz)) {
 const fixture = fileURLToPath(new URL('./two-repo.agentbundle.yaml', import.meta.url));
 const win = process.platform === 'win32';
 const npx = win ? 'npx.cmd' : 'npx';
+const npm = win ? 'npm.cmd' : 'npm';
 
 function run(file, args, { cwd, env }) {
   return new Promise((res, rej) => {
@@ -65,6 +66,23 @@ const ab = (args) => run(npx, [...base, ...args], { cwd: root, env });
 try {
   const probe = await run(win ? 'where' : 'which', ['apm'], { cwd: root, env }).catch(() => ({ code: 1 }));
   expect(probe.code !== 0, 'apm is not on the filtered PATH');
+
+  // `npm install -g` must put the `agent-bundler` command on PATH, so it runs by name without npx.
+  // A private prefix keeps the machine's global packages alone; npm links the bin into <prefix>/bin (the prefix itself on Windows).
+  const prefix = join(tmp, 'global');
+  const binDir = win ? prefix : join(prefix, 'bin');
+  const installed = await run(npm, ['install', '-g', '--prefix', win ? `"${prefix}"` : prefix, win ? `"${tgz}"` : tgz], { cwd: root, env });
+  expect(installed.code === 0, 'npm install -g of the tarball exits 0', installed.stdout + installed.stderr);
+  const globalEnv = { ...env, PATH: [binDir, ...path].join(delimiter) };
+  if (win) globalEnv.Path = globalEnv.PATH;
+  const byName = (args) => run('agent-bundler' + (win ? '.cmd' : ''), args, { cwd: root, env: globalEnv });
+  const wanted = JSON.parse(await readFile(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')).version;
+  const version = await byName(['--version']);
+  expect(version.code === 0 && version.stdout.trim() === wanted, `agent-bundler --version prints ${wanted} by name`, version.stdout + version.stderr);
+  const help = await byName(['--help']);
+  expect(help.code === 0 && /Usage: agent-bundler <command>/.test(help.stdout), 'agent-bundler --help works by name', help.stdout + help.stderr);
+  const checked = await byName(['check', fixture]);
+  expect(checked.code === 0, 'agent-bundler check runs by name', checked.stdout + checked.stderr);
 
   const bundle = join(tmp, 'bundle.agentbundle.yaml');
   const first = await ab(['apply', bundle, '--yes', '--trust-all']);

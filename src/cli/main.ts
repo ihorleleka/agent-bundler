@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { realpathSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { USAGE, parseCli, splitApmArgs } from './args.ts';
@@ -15,6 +16,7 @@ import type { Exec } from './apm/resolve.ts';
 import { createOutput } from './output.ts';
 import type { Output } from './output.ts';
 import { createPrompt } from './prompt.ts';
+import { shouldCheck, updateCacheFile, updateNotice } from './update-notice.ts';
 import type { Prompt } from './prompt.ts';
 
 export interface Ctx {
@@ -108,7 +110,18 @@ const isEntry = () => {
   }
 };
 
+/** How long a finished command waits for a slow version check: long commands never wait, quick ones barely do. */
+const NOTICE_GRACE_MS = 500;
+
 if (isEntry()) {
   const argv = process.argv.slice(2);
-  process.exit(await main(argv, { color: wantsColor(argv) }));
+  const color = wantsColor(argv);
+  // Ask the registry (at most once a day) while the command runs, so the check adds no wait of its own.
+  const notice = shouldCheck(process.env, { stderrIsTTY: Boolean(process.stderr.isTTY), command: splitApmArgs(argv) ? 'apm' : undefined })
+    ? updateNotice(version(), { cacheFile: updateCacheFile(process.env, process.platform, homedir()) }).catch(() => null)
+    : Promise.resolve(null);
+  const code = await main(argv, { color });
+  const text = await Promise.race([notice, new Promise<null>((done) => setTimeout(() => done(null), NOTICE_GRACE_MS).unref())]);
+  if (text) createOutput(color).warn(text);
+  process.exit(code);
 }
