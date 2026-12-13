@@ -120,7 +120,7 @@ Exit codes: `0` ok, `1` runtime or APM failure (or `status` found drift), `2` re
 | --- | --- |
 | `--root <dir>` | Folder the repositories live under (default: current folder) |
 | `-y`, `--yes` | Do not ask for confirmation (lifecycle steps are skipped unless `--trust-all`) |
-| `--trust-all` | Trust lifecycle steps, transitive MCP servers and executables without asking |
+| `--trust-all` | Trust lifecycle steps, transitive MCP servers and executables without asking; also skips the write-and-install confirmation |
 | `--allow-insecure` | Allow plain `http://` sources |
 | `--apm <path>` | Use this APM binary |
 | `--target <name>` | Target to install for (repeatable) |

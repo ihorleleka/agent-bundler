@@ -450,13 +450,13 @@ test('--yes without a terminal skips lifecycle trust too', async () => {
   assert.ok(!(await calls(c.log)).some((l) => l.includes('lifecycle')));
 });
 
-test('--trust-all trusts without asking', async () => {
+test('--trust-all trusts and applies without asking', async () => {
   const c = await setup(bundleText(LIFECYCLE));
   const { ctx, asked, lines, errors } = ctxFor(c, [true, false]);
   ctx.trustAll = true;
   const code = await apply(ctx, [c.bundle], {});
   assert.equal(code, 0, lines.join('\n') + errors.join('\n'));
-  assert.deepEqual(asked, ['Write 2 apm.yml file(s) and install?']);
+  assert.deepEqual(asked, []);
   assert.equal((await calls(c.log))[0], 'a: lifecycle trust');
   assert.ok(lines.some((l) => /^a\s+written\s+installed\s+approved\s+trusted$/.test(l)), lines.join('\n'));
 });

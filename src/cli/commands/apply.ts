@@ -81,7 +81,8 @@ export async function apply(ctx: Ctx, positionals: string[], flags: Pick<Flags, 
   }
 
   const toWrite = plan.repos.filter(writesRepo).length;
-  if (!ctx.yes) {
+  // --trust-all already says "I trust this bundle", so it skips the write-and-install question like --yes
+  if (!ctx.yes && !ctx.trustAll) {
     if (!ctx.prompt.interactive) {
       ctx.out.error(NOT_A_TERMINAL);
       return 2;

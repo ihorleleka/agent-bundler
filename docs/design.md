@@ -283,7 +283,7 @@ macOS and Linux. *(Ihor's requirement.)*
 
 - Bundle content is untrusted: printed as text, never executed by this tool.
 - Paths: `isSafeRepoPath`, plus real-path containment under the root.
-- Trust only with `--trust-all`; `--yes` only skips the confirmation.
+- Trust only with `--trust-all`; `--yes` only skips the confirmation (`--trust-all` skips it too).
 - The review is always printed, also in CI logs.
 - Downloaded APM binary verified by embedded SHA-256.
 
