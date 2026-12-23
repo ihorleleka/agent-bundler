@@ -1,7 +1,7 @@
 import type { Document, Pair } from 'yaml';
 
-/** Target values from the APM manifest schema 0.1.48 (`pi` and the singular `target` are not offered). */
-export const TARGETS = ['claude', 'codex', 'cursor', 'copilot', 'opencode', 'gemini', 'windsurf', 'kiro', 'antigravity', 'hermes', 'grok-build', 'grok-bot', 'agent-skills'] as const;
+/** Target values APM 1.0.0 accepts (the singular `target` is not offered). */
+export const TARGETS = ['claude', 'codex', 'cursor', 'copilot', 'opencode', 'gemini', 'windsurf', 'kiro', 'antigravity', 'hermes', 'pi', 'grok-build', 'grok-bot', 'agent-skills'] as const;
 export type Target = (typeof TARGETS)[number];
 
 export const TRANSPORTS = ['stdio', 'http', 'sse', 'streamable-http'] as const;

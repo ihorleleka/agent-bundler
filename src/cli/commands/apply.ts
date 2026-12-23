@@ -14,7 +14,7 @@ import { printPlan } from '../plan-print.ts';
 import { printReview } from '../review-print.ts';
 
 /**
- * What `apm approve --pending` prints (APM 0.39.4) when nothing waits for approval, also when the gate is
+ * What `apm approve --pending` prints (APM 1.0.0) when nothing waits for approval, also when the gate is
  * off (no `executables:` block), so on its own it does not mean anyone approved anything.
  */
 export const ALL_APPROVED = 'All packages with executables are approved.';

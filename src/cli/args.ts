@@ -72,7 +72,7 @@ Options:
                       (keeps the bundle's approvals; adds no approval gate)
   --allow-insecure    Allow plain http:// sources
   --apm <path>        Use this APM binary
-  --target <name>     Target to install for (repeatable)
+  --target <name>     Install for this target (repeatable); personal unless listed in targets:
   --keep-going        Continue after a repository fails
   --no-color          Plain output
   -h, --help          Show this help

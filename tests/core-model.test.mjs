@@ -278,13 +278,38 @@ test('paths', () => {
   for (const p of ['', '/abs', 'C:/x', '../x', 'a/../b', 'a//b', 'a\\b', './a']) assert.equal(isSafeRepoPath(p), false, p);
 });
 
+test('<VAR> placeholders in MCP config are refused, as APM 1.0.0 does', () => {
+  const mcp = (body, key = 'dependencies') => issuesFor(`${BASE}${key}:\n  mcp:\n    - name: s\n      registry: false\n      transport: stdio\n      command: npx\n${body}`);
+  const at = (issues) => issues.filter((i) => /placeholders/.test(i.message)).map((i) => i.path.join('.'));
+  assert.deepEqual(at(mcp("      env:\n        A: 'x <API_KEY>'\n")), ['dependencies.mcp.0.env.A']);
+  assert.deepEqual(at(mcp("      headers:\n        Authorization: 'Bearer <TOKEN>'\n")), ['dependencies.mcp.0.headers.Authorization']);
+  assert.deepEqual(at(mcp("      args: [-y, '--key=<KEY>']\n")), ['dependencies.mcp.0.args.1']);
+  assert.deepEqual(at(mcp("      args: { key: <KEY> }\n")), ['dependencies.mcp.0.args.key']);
+  assert.deepEqual(at(mcp('      url: https://x.example/<TENANT>\n')), ['dependencies.mcp.0.url']);
+  assert.deepEqual(at(mcp('      env:\n        A: <KEY>\n', 'devDependencies')), ['devDependencies.mcp.0.env.A']);
+  assert.deepEqual(at(issuesFor(`${BASE}dependencies:\n  mcp:\n    - { name: io.github/x, env: { A: <KEY> } }\n`)), ['dependencies.mcp.0.env.A'], 'registry entries too');
+  const [issue] = mcp('      env:\n        A: <KEY>\n');
+  assert.match(issue.message, /<KEY>.*\$\{KEY\}/);
+  assert.ok(issue.range[1] > issue.range[0], 'marks the value');
+});
+
+test('<VAR> placeholders behind YAML aliases and merge keys are found', () => {
+  const both = issuesFor(`${BASE}x-env: &e\n  A: <KEY>\nx-server: &s\n  args: [<ARG>]\ndependencies:\n  mcp:\n    - <<: *s\n      name: s\n      env: *e\n`);
+  assert.deepEqual(both.filter((i) => /placeholders/.test(i.message)).map((i) => i.path.join('.')).sort(), ['dependencies.mcp.0.args.0', 'dependencies.mcp.0.env.A']);
+});
+
+test('text that APM does not treat as a <VAR> placeholder is left alone', () => {
+  const ok = issuesFor(`${BASE}dependencies:\n  mcp:\n    - name: s\n      registry: false\n      transport: stdio\n      command: npx\n      args: ['<lower>', 'a < B > c', '<1X>']\n      env: { A: '\${KEY}', B: '<not-a-var>' }\n`);
+  assert.deepEqual(ok, []);
+});
+
 test('schema conformance', () => {
   const schema = JSON.parse(readFileSync(new URL('./fixtures/apm-manifest-v0.1.48.schema.json', import.meta.url), 'utf8'));
   const ajv = new Ajv2020({ allErrors: true });
   const check = ajv.compile(schema);
 
   const a = newManifest('alpha');
-  applyEdit(a, { op: 'set', path: ['targets'], value: ['claude', 'codex', 'copilot'] });
+  applyEdit(a, { op: 'set', path: ['targets'], value: ['claude', 'codex', 'copilot', 'pi'] });
 
   const b = newManifest('beta');
   applyEdit(b, { op: 'append', path: ['dependencies', 'apm'], value: 'acme/agents#v2.1.0' });

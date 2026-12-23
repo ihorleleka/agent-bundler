@@ -1,18 +1,18 @@
 /** The APM release this package downloads, and the oldest one it accepts from PATH. */
-export const APM_VERSION = '0.39.4';
-export const APM_MIN = '0.39.4';
+export const APM_VERSION = '1.0.0';
+export const APM_MIN = '1.0.0';
 export const APM_RELEASE_BASE_URL = 'https://github.com/microsoft/apm/releases/download';
 export const APM_INSTALL_URL = 'https://github.com/microsoft/apm#install';
 
 export interface ApmAsset { file: string; sha256: string; dir: string; exe: string }
 
-// SHA-256 of the v0.39.4 release assets.
+// SHA-256 of the v1.0.0 release assets.
 const SHA256: Record<string, string> = {
-  'darwin-arm64': '32a2350052331b55f1c12f8dc9c847550c7e54922a3fbfc0e77536b5e4ddb357',
-  'darwin-x86_64': '9eb0aaeba050aefb101be49540504006dbd8501e59de6e19c4280c7183b6b3e1',
-  'linux-arm64': '16e388d8c9da852e8f0f896009e784f6775bd6eaf709ce54e510f6d10725ab9b',
-  'linux-x86_64': 'ecc3662ded71e3edf4ce667433139fded71f00c1a6a29f57e074001d8b3f4948',
-  'windows-x86_64': '9537cce19943df82a12e1fcb7e0bb7f1647ca24be16d607b2c14fcd09cb69448',
+  'darwin-arm64': '0affcf7bef171c4725374c6b02b4f48d66a9a5b247c6b8b4b5a2ab605b52671f',
+  'darwin-x86_64': 'ab8f94cfb8bb30821a4d2e06ef2fa9eb9ce13734cf39a323b753855970b5ad2f',
+  'linux-arm64': 'c479ba3047cee416cae30689239d6ea4ed38d5eada3a7bf71da2d76b44d7c25b',
+  'linux-x86_64': '19e4091189cbd644d55b9371a9b5f6b55a627b974d7ca3c59d1176e979e7a50d',
+  'windows-x86_64': '8b25105ca4b6b910e86b3d2a55e111617efebba69c057d84c709ce9213fc3eab',
 };
 
 const OS: Partial<Record<NodeJS.Platform, string>> = { darwin: 'darwin', linux: 'linux', win32: 'windows' };

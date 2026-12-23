@@ -6,7 +6,7 @@ dependencies of several repositories. The link comes from the web editor at
 <https://ihorleleka.dev/forge/agent-bundler/> or from `agent-bundler share`.
 
 It writes each repository's `apm.yml`, then runs APM to install it. If APM is not
-installed, the tool downloads the pinned release (0.39.4), verifies its SHA-256 and
+installed, the tool downloads the pinned release (1.0.0), verifies its SHA-256 and
 keeps it in a cache folder. APM itself is never installed globally.
 
 ## Install
@@ -123,13 +123,24 @@ Exit codes: `0` ok, `1` runtime or APM failure (or `status` found drift), `2` re
 | `--trust-all` | Trust lifecycle steps, transitive MCP servers and executables without asking; also skips the write-and-install confirmation |
 | `--allow-insecure` | Allow plain `http://` sources |
 | `--apm <path>` | Use this APM binary |
-| `--target <name>` | Target to install for (repeatable) |
+| `--target <name>` | Install for this target (repeatable); one missing from `targets:` stays personal to you (see below) |
 | `--keep-going` | Continue after a repository fails |
 | `--pin` | `share`: use the versions recorded in `apm.lock.yaml` |
 | `--open` | `share`: open the link in the default browser |
 | `--base <url>` | `share`: base URL of the link (default `https://ihorleleka.dev/forge/agent-bundler/`; links to the older `https://ihorleleka.dev/forge/#b=…` still open) |
 | `--keep-approvals` | `apply`: keep the bundle's approval records; `share`: keep them in the link |
 | `--no-color` | Plain output |
+
+### Targets: team or personal
+
+`targets:` in `apm.yml` lists what the team uses. Since APM 1.0.0, a `--target` that is not
+in that list is a personal harness in a git checkout: its files are git-ignored and never enter
+`apm.lock.yaml`, so teammates do not get them. To share a target, add it to `targets:` in the bundle.
+
+### MCP placeholders
+
+APM 1.0.0 refuses `<VAR>` in an MCP server's `env`, `headers`, `args` or `url`. `check` and
+`apply` report it before anything is written; write `${VAR}` instead.
 
 ## CI
 
@@ -168,6 +179,9 @@ refuses with exit code 2. Neither `--yes` nor a `CI` variable implies `--trust-a
   `--keep-approvals`.
 - After installing, the summary says `approved` only when the repository has approval
   records of its own; `none needed` when the gate is on and nothing waits.
+- APM before 0.40.3 could show only the first command of a hook file when asking for approval.
+  If you approved packages with an older APM, run `agent-bundler apm approve --list` in each
+  repository, read those hook files, and `agent-bundler apm deny <package>` any you do not trust.
 - `--allow-insecure` lets APM fetch from plain `http://` sources, which can be
   tampered with in transit. Without it, `apply` refuses such a bundle.
 - Repository paths must stay inside `--root`, symlinks resolved.

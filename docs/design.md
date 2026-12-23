@@ -68,7 +68,7 @@ bundle from a server.
 - Repo paths: relative child paths only (`isSafeRepoPath`).
 - Portal: static Astro site on Cloudflare Workers static assets, Node 24, strict
   CSP, `/forge/` JS budget 250 KB gzip. The core must stay framework-free.
-- APM 0.39.4 is the version tested against (`apm install`, `update --yes`,
+- APM 1.0.0 is the version tested against (`apm install`, `update --yes`,
   `approve --all|--pending`, `lifecycle trust`, `install --trust-transitive-mcp`,
   `install --frozen`, `outdated`).
 
@@ -240,7 +240,7 @@ npx -y @ihorleleka/agent-bundler apply ./team.agentbundle.yaml --yes --trust-all
 ### Getting APM
 
 1. `--apm <path>` if given; else `apm` on `PATH` if its version is at least the
-   minimum (0.39.4); else a cached copy.
+   minimum (1.0.0); else a cached copy.
 2. Otherwise download the pinned APM release asset for the platform from
    GitHub (`microsoft/apm`), verify its SHA-256 against checksums embedded in
    the package for that version, and keep it in the tool's cache
@@ -320,6 +320,7 @@ init`, `apm install microsoft/apm-sample-package#v1.0.1
 anthropics/claude-plugins-official/plugins/hookify`, `apm approve --all`,
 `apm lifecycle trust`) and from the v0.39.4 source
 (`src/apm_cli/security/executables.py`, `src/apm_cli/deps/lockfile.py`).
+Rechecked with APM 1.0.0 (Windows, 2026-12-23): the same record and lock shapes.
 Fixtures: `tests/fixtures/apm/plain.apm.yml` (before approving),
 `approved.apm.yml` (after), `apm.lock.yaml`.
 

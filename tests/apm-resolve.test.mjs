@@ -16,8 +16,8 @@ let n = 0;
 const fresh = (name = 'd') => { const p = join(dir, `${name}-${n++}`); mkdirSync(p, { recursive: true }); return p; };
 
 test('pinned versions', () => {
-  assert.equal(APM_VERSION, '0.39.4');
-  assert.equal(APM_MIN, '0.39.4');
+  assert.equal(APM_VERSION, '1.0.0');
+  assert.equal(APM_MIN, '1.0.0');
 });
 
 test('assetFor maps platform and arch to the release asset', () => {
@@ -26,16 +26,16 @@ test('assetFor maps platform and arch to the release asset', () => {
   assert.equal(assetFor('linux', 'ia32'), undefined);
   assert.deepEqual(assetFor('darwin', 'x64'), {
     file: 'apm-darwin-x86_64.tar.gz', dir: 'apm-darwin-x86_64', exe: 'apm',
-    sha256: '9eb0aaeba050aefb101be49540504006dbd8501e59de6e19c4280c7183b6b3e1',
+    sha256: 'ab8f94cfb8bb30821a4d2e06ef2fa9eb9ce13734cf39a323b753855970b5ad2f',
   });
   assert.deepEqual(assetFor('win32', 'x64'), {
     file: 'apm-windows-x86_64.zip', dir: 'apm-windows-x86_64', exe: 'apm.exe',
-    sha256: '9537cce19943df82a12e1fcb7e0bb7f1647ca24be16d607b2c14fcd09cb69448',
+    sha256: '8b25105ca4b6b910e86b3d2a55e111617efebba69c057d84c709ce9213fc3eab',
   });
-  assert.equal(assetFor('darwin', 'arm64').sha256, '32a2350052331b55f1c12f8dc9c847550c7e54922a3fbfc0e77536b5e4ddb357');
-  assert.equal(assetFor('linux', 'arm64').sha256, '16e388d8c9da852e8f0f896009e784f6775bd6eaf709ce54e510f6d10725ab9b');
+  assert.equal(assetFor('darwin', 'arm64').sha256, '0affcf7bef171c4725374c6b02b4f48d66a9a5b247c6b8b4b5a2ab605b52671f');
+  assert.equal(assetFor('linux', 'arm64').sha256, 'c479ba3047cee416cae30689239d6ea4ed38d5eada3a7bf71da2d76b44d7c25b');
   assert.equal(assetFor('linux', 'x64').file, 'apm-linux-x86_64.tar.gz');
-  assert.equal(assetFor('linux', 'x64').sha256, 'ecc3662ded71e3edf4ce667433139fded71f00c1a6a29f57e074001d8b3f4948');
+  assert.equal(assetFor('linux', 'x64').sha256, '19e4091189cbd644d55b9371a9b5f6b55a627b974d7ca3c59d1176e979e7a50d');
 });
 
 test('cacheRoot per OS', () => {
@@ -110,16 +110,16 @@ function harness({ pathVersion, bytes = ZIP, flag } = {}) {
 }
 
 test('apm on PATH at the minimum version is used', async () => {
-  const h = harness({ pathVersion: '0.39.4' });
+  const h = harness({ pathVersion: '1.0.0' });
   const r = await resolveApm(h.ctx, { asset: ASSET });
-  assert.deepEqual(r, { path: join(h.bin, h.exeName), version: '0.39.4', source: 'path' });
+  assert.deepEqual(r, { path: join(h.bin, h.exeName), version: '1.0.0', source: 'path' });
   assert.deepEqual(h.execs, [[join(h.bin, h.exeName), '--version']]);
   assert.deepEqual(h.fetched, []);
-  assert.deepEqual(h.lines, [`Using APM 0.39.4 (path: ${join(h.bin, h.exeName)})`]);
+  assert.deepEqual(h.lines, [`Using APM 1.0.0 (path: ${join(h.bin, h.exeName)})`]);
 });
 
 test('a newer apm on PATH is used too', async () => {
-  const h = harness({ pathVersion: '0.40.0' });
+  const h = harness({ pathVersion: '1.0.1' });
   assert.equal((await resolveApm(h.ctx, { asset: ASSET })).source, 'path');
 });
 
@@ -142,7 +142,7 @@ test('an old apm on PATH falls through to download, then the cache', async () =>
 });
 
 test('unparseable version output falls through', async () => {
-  const h = harness({ pathVersion: '0.39.4' });
+  const h = harness({ pathVersion: '1.0.0' });
   h.ctx.exec = async () => ({ code: 0, stdout: '0.30.0\n' });
   assert.equal((await resolveApm(h.ctx, { asset: ASSET })).source, 'download');
 });
@@ -261,12 +261,12 @@ test('an unsupported platform errors with the install link', async () => {
 });
 
 test('--apm wins over everything', async () => {
-  const h = harness({ pathVersion: '0.39.4' });
+  const h = harness({ pathVersion: '1.0.0' });
   const flagged = join(fresh('flag'), 'my-apm.mjs');
   writeFileSync(flagged, '');
   h.ctx.apm = flagged;
   const r = await resolveApm(h.ctx, { asset: ASSET });
-  assert.deepEqual(r, { path: flagged, version: '0.39.4', source: 'flag' });
+  assert.deepEqual(r, { path: flagged, version: '1.0.0', source: 'flag' });
   assert.deepEqual(h.execs, [[process.execPath, flagged, '--version']]);
 });
 

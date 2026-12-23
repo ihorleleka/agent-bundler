@@ -70,7 +70,28 @@ function checkStringMap(c: Collector, node: unknown, path: Path, what: string) {
   }
 }
 
-function checkMcp(c: Collector, item: unknown, path: Path) {
+/** The `<VAR>` form APM 1.0.0 removed from MCP config (its `_REMOVED_PLACEHOLDER_RE`). */
+const REMOVED_PLACEHOLDER = /<([A-Z_][A-Z0-9_]*)>/;
+
+/** `apm install` refuses `<VAR>` in an MCP server's env, headers, args and url; aliases and merge keys count. */
+function checkPlaceholders(c: Collector, item: YAMLMap, path: Path, doc: Document) {
+  const check = (node: unknown, at: Path) => {
+    const v = resolveNode(node, doc);
+    const name = isStr(v) ? REMOVED_PLACEHOLDER.exec(v.value)?.[1] : undefined;
+    if (name) c.add(`APM no longer accepts <${name}> placeholders: write \${${name}} instead`, v, [...path, ...at]);
+  };
+  const f = fields(item, doc);
+  for (const key of ['env', 'headers', 'args']) {
+    const node = f.get(key);
+    if (isMap(node)) for (const [k, v] of fields(node, doc)) check(v, [key, k]);
+    else if (key === 'args' && isSeq(node)) node.items.forEach((v, i) => check(v, [key, i]));
+  }
+  check(f.get('url'), ['url']);
+}
+
+function checkMcp(c: Collector, item: unknown, path: Path, doc: Document) {
+  const entry = resolveNode(item, doc);
+  if (isMap(entry)) checkPlaceholders(c, entry, path, doc);
   if (isScalar(item)) {
     if (!nonEmpty(item)) c.add('MCP server must be a non-empty registry name', item, path);
     return;
@@ -108,7 +129,7 @@ function checkMcp(c: Collector, item: unknown, path: Path) {
   }
 }
 
-function checkDeps(c: Collector, root: YAMLMap, key: 'dependencies' | 'devDependencies') {
+function checkDeps(c: Collector, root: YAMLMap, key: 'dependencies' | 'devDependencies', doc: Document) {
   const deps = root.get(key, true);
   if (deps === undefined || (isScalar(deps) && deps.value == null)) return;
   if (!isMap(deps)) { c.add(`${key} must be a mapping with apm and/or mcp lists`, deps, [key]); return; }
@@ -116,7 +137,7 @@ function checkDeps(c: Collector, root: YAMLMap, key: 'dependencies' | 'devDepend
     const node = deps.get(list, true);
     if (node === undefined || (isScalar(node) && node.value == null)) continue;
     if (!isSeq(node)) { c.add(`${key}.${list} must be a list`, node, [key, list]); continue; }
-    node.items.forEach((item, i) => check(c, item, [key, list, i]));
+    node.items.forEach((item, i) => check(c, item, [key, list, i], doc));
   }
 }
 
@@ -218,8 +239,8 @@ export function validateManifest(doc: Document): Issue[] {
     c.add('use targets only: target and targets together make APM refuse the manifest', pair?.key ?? root, ['target']);
   }
   checkTargets(c, root);
-  checkDeps(c, root, 'dependencies');
-  checkDeps(c, root, 'devDependencies');
+  checkDeps(c, root, 'dependencies', current);
+  checkDeps(c, root, 'devDependencies', current);
   checkLifecycle(c, root, current);
   return c.issues;
 }

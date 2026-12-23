@@ -10,7 +10,7 @@
  *   FAKE_APM_FAIL_IN  ...and (when set) the working folder's name ends with this text
  *   FAKE_APM_STDOUT   printed for every other call (before failing or exiting)
  *
- * `--version` prints `Agent Package Manager (APM) CLI version 0.39.4`, like APM 0.39.4. Anything else exits 0.
+ * `--version` prints `Agent Package Manager (APM) CLI version 1.0.0`, like APM 1.0.0. Anything else exits 0.
  */
 import { appendFileSync } from 'node:fs';
 
@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const env = process.env;
 
 if (args[0] === '--version') {
-  process.stdout.write('Agent Package Manager (APM) CLI version 0.39.4\n');
+  process.stdout.write('Agent Package Manager (APM) CLI version 1.0.0\n');
   process.exit(0);
 }
 

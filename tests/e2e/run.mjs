@@ -87,11 +87,11 @@ try {
   const bundle = join(tmp, 'bundle.agentbundle.yaml');
   const first = await ab(['apply', bundle, '--yes', '--trust-all']);
   expect(first.code === 0, 'first apply exits 0', first.stdout + first.stderr);
-  expect(/Using APM 0\.39\.4 \(download:/.test(first.stdout + first.stderr), 'first apply downloads APM', first.stdout + first.stderr);
+  expect(/Using APM 1\.0\.0 \(download:/.test(first.stdout + first.stderr), 'first apply downloads APM', first.stdout + first.stderr);
 
   const second = await ab(['apply', bundle, '--yes', '--trust-all']);
   expect(second.code === 0, 'second apply exits 0', second.stdout + second.stderr);
-  expect(/Using APM 0\.39\.4 \(cache:/.test(second.stdout + second.stderr), 'second apply uses the cache', second.stdout + second.stderr);
+  expect(/Using APM 1\.0\.0 \(cache:/.test(second.stdout + second.stderr), 'second apply uses the cache', second.stdout + second.stderr);
 
   const status = await ab(['status']);
   expect(status.code === 0, 'status exits 0', status.stdout + status.stderr);
